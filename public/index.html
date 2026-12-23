@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="de" data-mode="live">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Volleyball Cup</title>
+<style>
+:root{color-scheme:dark;--bg:#101827;--card:#192538;--line:#34445a;--field:#233248;--edge:#52647a;--text:#eef3fa;--mute:#aab9cc;--ok:#79e3bc;--bad:#ffb1a3}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 system-ui,sans-serif}
+main{max-width:1200px;margin:auto;padding:24px 16px 48px}
+h1{font-size:clamp(32px,5vw,56px);line-height:1.1;margin:8px 0 16px}h2{font-size:22px;margin:0 0 12px}h3{font-size:18px;margin:20px 0 8px}
+p{color:var(--mute);margin:8px 0}p strong{color:var(--text)}small{color:var(--mute);font-size:14px}
+button,input{font:inherit;color:var(--text);background:var(--field);border:1px solid var(--edge);border-radius:8px;padding:8px 12px}
+button{cursor:pointer}button:hover:not(:disabled){background:#36516b}button:disabled{opacity:.5;cursor:not-allowed}
+:focus-visible{outline:2px solid var(--ok);outline-offset:2px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:16px 0}
+.demo{border:1px solid var(--ok);border-radius:8px;padding:10px 14px;color:var(--text)}
+progress{width:100%;height:8px;accent-color:var(--ok)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px;margin:16px 0;align-items:start}
+section{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px 16px;min-width:0}
+table{width:100%;border-collapse:collapse;font-size:15px}td,th{text-align:left;padding:7px 4px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+td:not(:first-child),th:not(:first-child){text-align:right;font-variant-numeric:tabular-nums;width:44px}
+.match{display:grid;grid-template-columns:minmax(0,1fr) 48px 48px minmax(0,1fr);gap:6px;align-items:center;margin:4px 0 14px}
+.match span{overflow-wrap:anywhere}.match span:last-child{text-align:right}.match .win{color:var(--ok);font-weight:600}
+.match input{width:48px;padding:6px 2px;text-align:center;appearance:textfield;-moz-appearance:textfield}.match input::-webkit-inner-spin-button{display:none}
+.match input:disabled{opacity:1;color:var(--text);border-color:var(--line)}
+.done{color:var(--ok);font-weight:600}.bad{color:var(--bad)}.champ{margin:12px 0 0}
+dialog{background:var(--card);color:var(--text);border:1px solid var(--edge);border-radius:16px;padding:20px;width:min(440px,calc(100vw - 32px));max-height:85vh;overflow:auto}
+dialog::backdrop{background:#000a}dialog label{display:block;margin:10px 0;color:var(--mute);font-size:14px}dialog input{width:100%;display:block;margin-top:4px}
+dialog .bar{justify-content:flex-end;margin-bottom:0}
+</style>
+</head>
+<body>
+<main>
+<small>TURNIERLEITUNG · 3 FELDER · 17 TEAMS</small>
+<h1>Volleyball Cup</h1>
+<p><strong>Spielfelder:</strong> Feld 1 &amp; 2 · große Halle &nbsp;|&nbsp; Feld 3 · kleine Halle</p>
+<p>15:00 – 19:05 · 1 Satz bis 21 · 20 Minuten Spiel + 5 Minuten Pause</p>
+<p class="demo" id="demo" hidden>Vorschau: Du bist als Turnierleitung angemeldet und kannst alles ausprobieren. Eingaben werden hier nicht gespeichert.</p>
+<nav class="bar" id="tools" hidden>
+  <button id="bNames">Teamnamen bearbeiten</button><button id="bExport">Ergebnisse exportieren</button>
+  <button id="bImport">Ergebnisse importieren</button><input id="file" type="file" accept=".json" hidden>
+  <button id="bReset">Zurücksetzen</button>
+</nav>
+<div class="bar"><button id="bLogin">Turnierleitung anmelden</button><button id="bLogout" hidden>Abmelden</button><small id="conn" role="status">Verbinde…</small></div>
+<p id="status"></p><progress id="progress" aria-label="Fortschritt der Gruppenspiele"></progress>
+<div id="groups" class="grid"></div>
+<h2>Finalrunde</h2>
+<p>Viertelfinale: zwei Beste je Gruppe und zwei beste Dritte. Rangfolge: Siege, Punktedifferenz, erzielte Punkte, Teamname. Weil Gruppe C vier statt drei Spiele pro Team hat, zählt zwischen den Gruppen der Schnitt pro Spiel. Finalrunde beginnt um 19:10.</p>
+<div id="final" class="grid"></div>
+<p><small id="foot">Ergebnisse werden zentral gespeichert und automatisch aktualisiert. Nur die Turnierleitung kann Änderungen vornehmen.</small></p>
+</main>
+<dialog id="dlg"><form method="dialog" id="dform"><h2 id="dtitle"></h2><div id="dbody"></div><div class="bar"><button type="button" id="dcancel">Abbrechen</button><button id="dok" value="ok">OK</button></div></form></dialog>
+<script>
+const DEMO=document.documentElement.dataset.mode==='demo';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const GROUPS=[
+ ['23 und Lehrer','Pfander 1','Eisenbeiß','Traubach 1','Rühle 1','Roth'],
+ ['Pfander 2','Oesterle Senior','R. Schiller','Traubach 2','Rühle 2','Oesterle Junior'],
+ ['Albondiggas – K. Schiller','Traubach 3','Rühle 3','Zizie','Blockbusters']];
+const PAIRS={
+ 6:[[0,1],[4,5],[0,2],[3,5],[0,4],[2,3],[1,4],[2,5],[1,3]],
+ // Jeder gegen jeden, kein Team spielt zweimal direkt hintereinander
+ 5:[[0,1],[2,3],[0,4],[1,2],[3,4],[0,2],[1,4],[0,3],[2,4],[1,3]]};
+const START=900,SLOT=25,PLAY=20;
+const matches=GROUPS.map((g,i)=>PAIRS[g.length].map(([a,b],j)=>({id:`g${i}-${j}`,a:`${i}-${a}`,b:`${i}-${b}`,time:START+j*SLOT})));
+const TOTAL=matches.flat().length, FINAL=START+Math.max(...matches.map(m=>m.length))*SLOT;
+const DOWN={f0:['f4','f6','f7'],f1:['f4','f6','f7'],f2:['f5','f6','f7'],f3:['f5','f6','f7'],f4:['f6','f7'],f5:['f6','f7']};
+let state={version:0,scores:{},names:{}},ready=DEMO,pending=0,queue=Promise.resolve();
+let token=null;try{token=sessionStorage.getItem('cup-token')}catch{}
+const admin=()=>DEMO||!!token;
+const setToken=t=>{token=t;try{t?sessionStorage.setItem('cup-token',t):sessionStorage.removeItem('cup-token')}catch{}};
+const name=k=>{if(!k)return'Offen';const[i,j]=k.split('-');return state.names[k]||GROUPS[i][j]};
+const time=t=>`${Math.floor(t/60)}:${String(t%60).padStart(2,'0')}`;
+const notice=t=>$('conn').textContent=t;
+const idle=()=>DEMO?'Vorschau · Turnierleitung':admin()?'Turnierleitung · verbunden':'Live · Zuschaueransicht';
+
+function valid(s){return Array.isArray(s)&&s.length===2&&s.every(x=>Number.isInteger(x)&&x>=0&&x<=21)&&Math.max(...s)===21&&s[0]!==s[1]}
+const byName=(a,b)=>name(a.k).localeCompare(name(b.k),'de');
+const cmp=(a,b)=>b.w-a.w||b.d-a.d||b.f-a.f||byName(a,b);
+// Gruppenübergreifend: Schnitt pro Spiel, ganzzahlig über Kreuz verglichen
+const cross=(a,b)=>b.w*a.p-a.w*b.p||b.d*a.p-a.d*b.p||b.f*a.p-a.f*b.p||byName(a,b);
+function rank(i){
+ const r=GROUPS[i].map((_,j)=>({k:`${i}-${j}`,w:0,p:0,f:0,d:0}));
+ for(const m of matches[i]){const s=state.scores[m.id];if(!valid(s))continue;
+  [m.a,m.b].forEach((t,k)=>{const x=r.find(x=>x.k===t);x.p++;x.w+=s[k]>s[1-k]?1:0;x.f+=s[k];x.d+=s[k]-s[1-k]})}
+ return r.sort(cmp)}
+function winner(m,lose=false){const s=state.scores[m.id];return m.a&&m.b&&valid(s)?((s[0]>s[1])!==lose?m.a:m.b):null}
+function finals(){
+ const done=matches.flat().every(m=>valid(state.scores[m.id])),r=GROUPS.map((_,i)=>rank(i));
+ const q=done?[...r.flatMap(x=>x.slice(0,2)),...r.map(x=>x[2]).sort(cross).slice(0,2)].sort(cross).map(x=>x.k):[];
+ const f=[],add=(a,b,n)=>f.push({id:'f'+f.length,a,b,time:FINAL+n*SLOT});
+ add(q[0],q[7],0);add(q[3],q[4],0);add(q[1],q[6],0);add(q[2],q[5],1);
+ add(winner(f[0]),winner(f[1]),2);add(winner(f[2]),winner(f[3]),2);
+ add(winner(f[4],true),winner(f[5],true),3);add(winner(f[4]),winner(f[5]),3);return f}
+function matchHtml(m){
+ const s=state.scores[m.id]||[null,null],off=!m.a||!m.b||!admin()||!ready,w=winner(m);
+ const st=valid(s)?'<span class="done">Beendet</span>':s.some(x=>x!==null)?'<span class="bad">Offen / Ergebnis prüfen</span>':'Geplant';
+ const inp=k=>`<input data-id="${m.id}" data-k="${k}" aria-label="Punkte ${esc(name(k?m.b:m.a))}" type="number" inputmode="numeric" min="0" max="21" value="${s[k]??''}" ${off?'disabled':''}>`;
+ const team=t=>`<span class="${w&&w===t?'win':''}">${esc(name(t))}</span>`;
+ return `<small>${time(m.time)} – ${time(m.time+PLAY)} · ${st}</small><div class="match">${team(m.a)}${inp(0)}${inp(1)}${team(m.b)}</div>`}
+function render(){
+ const el=document.activeElement,keep=el?.dataset?.id?{id:el.dataset.id,k:el.dataset.k,v:el.value}:null;
+ const n=matches.flat().filter(m=>valid(state.scores[m.id])).length,f=finals();
+ $('status').textContent=`${n} / ${TOTAL} Gruppenspiele abgeschlossen`;$('progress').max=TOTAL;$('progress').value=n;
+ $('tools').hidden=!admin();$('bLogin').hidden=admin();$('bLogout').hidden=DEMO||!admin();
+ $('groups').innerHTML=GROUPS.map((_,i)=>`<section><h2>Gruppe ${'ABC'[i]} · Feld ${i+1}</h2><table><thead><tr><th>Team</th><th><abbr title="Spiele">Sp.</abbr></th><th><abbr title="Siege">S</abbr></th><th>Diff.</th></tr></thead><tbody>${rank(i).map(x=>`<tr><td>${esc(name(x.k))}</td><td>${x.p}</td><td>${x.w}</td><td>${x.d>0?'+':''}${x.d}</td></tr>`).join('')}</tbody></table><h3>Spielplan</h3>${matches[i].map(matchHtml).join('')}</section>`).join('');
+ $('final').innerHTML=[['Viertelfinale',f.slice(0,4)],['Halbfinale',f.slice(4,6)],['Platz 3 und Finale',f.slice(6)]].map(([t,ms],i)=>`<section><h2>${t}</h2>${ms.map((m,j)=>(i===2?`<h3>${j?'Finale':'Spiel um Platz 3'}</h3>`:'')+matchHtml(m)).join('')}${i===2&&winner(f[7])?`<h2 class="champ">🏆 ${esc(name(winner(f[7])))}</h2>`:''}</section>`).join('');
+ if(keep){const x=document.querySelector(`input[data-id="${keep.id}"][data-k="${keep.k}"]`);if(x&&!x.disabled){x.value=keep.v;x.focus()}}}
+
+function local(op){ // sofortige Anzeige; der Server wendet dieselben Regeln an
+ const n={version:state.version,scores:{...state.scores},names:{...state.names}};
+ if(op.type==='score'){op.score.every(x=>x===null)?delete n.scores[op.id]:n.scores[op.id]=op.score;
+  for(const k of op.id[0]==='g'?Object.keys(n.scores).filter(k=>k[0]==='f'):DOWN[op.id]||[])delete n.scores[k]}
+ if(op.type==='names')n.names=op.names;if(op.type==='reset')n.scores={};
+ if(op.type==='import'){n.scores=op.scores;if(op.names)n.names=op.names}
+ state=n}
+async function api(path,opt={}){
+ const r=await fetch(path,opt),j=await r.json().catch(()=>null);
+ if(!r.ok||!j){const e=Error(j?.error||(r.status===429?'Zu viele Versuche, bitte kurz warten':'Server nicht erreichbar'));e.status=r.status;throw e}return j}
+function send(op){
+ local(op);render();if(DEMO)return;
+ pending++;notice('Speichere…');
+ queue=queue.then(async()=>{let msg;try{
+   const s=await api('/api/state',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(op)});
+   if(pending===1){state=s;render()}msg='Gespeichert';
+  }catch(e){if(e.status===401)setToken(null);msg='Nicht gespeichert: '+e.message;state.version=-1}
+  finally{pending--}
+  if(state.version===-1&&!pending)await refresh();notice(msg)})}
+async function refresh(){
+ if(DEMO||pending)return;
+ try{const s=await api('/api/state');if(pending)return;
+  const was=ready;ready=true;if(!was||s.version>state.version){state=s;render()}notice(idle())}
+ catch(e){if(ready){ready=false;render()}notice('Verbindung fehlgeschlagen: '+e.message)}}
+
+function ask(title,body,ok='OK'){return new Promise(res=>{$('dtitle').textContent=title;$('dbody').innerHTML=body;$('dok').textContent=ok;
+ const d=$('dlg');d.returnValue='';d.onclose=()=>res(d.returnValue==='ok');d.showModal()})}
+$('dcancel').onclick=()=>$('dlg').close();
+document.addEventListener('change',e=>{const{id,k}=e.target.dataset||{};if(!id)return;
+ const raw=e.target.value,v=raw===''?null:Number(raw);
+ setTimeout(async()=>{
+  if(v!==null&&!(Number.isInteger(v)&&v>=0&&v<=21)){render();notice('Bitte eine Zahl von 0 bis 21 eingeben');return}
+  const s=[...(state.scores[id]||[null,null])];s[k]=v;
+  const lost=(id[0]==='g'?Object.keys(state.scores).filter(x=>x[0]==='f'):(DOWN[id]||[]).filter(x=>state.scores[x]));
+  if(lost.length&&!await ask('Ergebnis ändern?','<p>Spätere Ergebnisse der Finalrunde werden dadurch gelöscht.</p>','Ändern')){render();return}
+  send({type:'score',id,score:s})})});
+$('bLogin').onclick=async()=>{
+ if(!await ask('Turnierleitung anmelden','<label>Passwort<input id="pw" type="password" autocomplete="current-password" required></label>','Anmelden'))return;
+ const password=$('pw').value;$('dbody').innerHTML='';
+ try{setToken((await api('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password})})).token);render();notice(idle())}
+ catch(e){notice('Anmeldung fehlgeschlagen: '+e.message)}};
+$('bLogout').onclick=()=>{setToken(null);render();notice(idle())};
+$('bNames').onclick=async()=>{
+ if(!await ask('Teamnamen bearbeiten',GROUPS.map((g,i)=>`<h3>Gruppe ${'ABC'[i]}</h3>`+g.map((_,j)=>`<input data-t="${i}-${j}" maxlength="40" aria-label="Team ${j+1}, Gruppe ${'ABC'[i]}" value="${esc(name(`${i}-${j}`))}">`).join('')).join(''),'Speichern'))return;
+ const names={};document.querySelectorAll('[data-t]').forEach(x=>{const k=x.dataset.t,[i,j]=k.split('-'),v=x.value.trim();if(v&&v!==GROUPS[i][j])names[k]=v});
+ send({type:'names',names})};
+$('bReset').onclick=async()=>{if(await ask('Alle Ergebnisse löschen?','<p>Teamnamen bleiben erhalten. Exportiere vorher, wenn du die Ergebnisse noch brauchst.</p>','Löschen'))send({type:'reset'})};
+$('bExport').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({scores:state.scores,names:state.names},null,1)],{type:'application/json'}));a.download='ergebnisse.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+$('bImport').onclick=()=>$('file').click();
+$('file').onchange=async e=>{try{const x=JSON.parse(await e.target.files[0].text());
+  if(!x?.scores||typeof x.scores!=='object'||Array.isArray(x.scores))throw 0;send({type:'import',scores:x.scores,names:x.names})}
+ catch{notice('Ungültige Datei')}e.target.value=''};
+if(DEMO){$('demo').hidden=false;$('foot').hidden=true;for(const b of['bExport','bImport']){$(b).disabled=true;$(b).title='In der Live-Version verfügbar'}}
+render();notice(DEMO?idle():'Verbinde…');refresh();
+if(!DEMO){setInterval(()=>{if(!document.hidden)refresh()},5000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()})}
+</script>
+</body>
+</html>
